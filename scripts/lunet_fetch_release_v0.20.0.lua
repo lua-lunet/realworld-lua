@@ -11,6 +11,12 @@
 --   .lunet/<tag>/types/        (shipped LuaCATS + Teal documentation)
 --   ... remaining official archive contents preserved alongside.
 --
+-- Local extension (kept additive and compatible with the upstream rendered
+-- template): LUNET_ASSET overrides host detection so a specific archive can
+-- be fetched and installed regardless of the host OS (e.g. cross-building
+-- the Windows bundle from macOS). With an override the install is always
+-- re-fetched; the bin name is derived from the asset suffix (.zip -> exe).
+--
 -- Usage:
 --   lua lunet_fetch_release_<tag>.lua
 --   stdout (last line): the runtime path, e.g. .lunet/v0.7.2/lunet-run
@@ -37,7 +43,7 @@ local REPO = "lua-lunet/lunet"
 local DEST = ".lunet/" .. RELEASE_TAG
 local STAGING = ".lunet/.staging-" .. RELEASE_TAG
 local IS_WINDOWS = os.getenv("OS") == "Windows_NT"
-local BINNAME = IS_WINDOWS and "lunet-run.exe" or "lunet-run"
+local BINNAME
 
 local function log(msg)
 	io.stderr:write("[lunet-fetch] " .. msg .. "\n")
@@ -102,6 +108,10 @@ local function rm_rf(path)
 end
 
 local function detect_asset()
+	local forced = os.getenv("LUNET_ASSET")
+	if forced and forced ~= "" then
+		return forced
+	end
 	if IS_WINDOWS then
 		local arch = os.getenv("PROCESSOR_ARCHITECTURE") or ""
 		if arch == "AMD64" then
@@ -211,8 +221,18 @@ local function install_valid(dir)
 end
 
 local function main()
+	local asset, err = detect_asset()
+	if not asset then
+		die(err)
+	end
+	log("host asset: " .. asset)
+	BINNAME = asset:match("%.zip$") and "lunet-run.exe" or (IS_WINDOWS and "lunet-run.exe" or "lunet-run")
+
+	local forced = os.getenv("LUNET_ASSET") ~= nil and os.getenv("LUNET_ASSET") ~= ""
 	-- Idempotency: a valid matching install is reused without any network I/O.
-	if install_valid(DEST) then
+	-- An explicit LUNET_ASSET override always re-fetches (the target platform
+	-- may differ from the host, e.g. building the Windows bundle on macOS).
+	if not forced and install_valid(DEST) then
 		log("valid existing installation at " .. DEST .. " (nothing to do)")
 		print(DEST .. "/" .. BINNAME)
 		return
@@ -220,12 +240,6 @@ local function main()
 	if file_exists(DEST .. "/" .. BINNAME) or file_exists(DEST .. "/types/lunet.lua") then
 		log("incomplete installation at " .. DEST .. " (repairing)")
 	end
-
-	local asset, err = detect_asset()
-	if not asset then
-		die(err)
-	end
-	log("host asset: " .. asset)
 
 	if IS_WINDOWS then
 		if not run("where curl >NUL 2>&1") then
