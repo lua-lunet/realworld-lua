@@ -28,7 +28,10 @@ jobs:
       - uses: actions/checkout@v4
       - uses: jdx/mise-action@v2
       - run: make deps
-      - run: mise exec -- lua-language-server --check . --checklevel=Warning
+      - run: |
+          mise exec -- sh -c 'for p in app tests server.lua; do \
+            lua-language-server --check $$p --configpath=$$PWD/.luarc.json --checklevel=Warning || exit 1; \
+          done'
 
   unit-test:
     runs-on: ubuntu-latest
@@ -41,7 +44,7 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends \
-            libpq5 libsodium23 libuv1 libluajit-5.1-2
+            libpq5 libsodium23 libuv1 libluajit-5.1-2 libxml2
           sodium_lib="$(ldconfig -p | grep -m1 libsodium.so | awk '{print $NF}')"
           sudo ln -sf "$sodium_lib" "$(dirname "$sodium_lib")/libsodium.so"
 
@@ -137,7 +140,7 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends \
-            libpq5 libsodium23 libuv1 libluajit-5.1-2 postgresql postgresql-client
+            libpq5 libsodium23 libuv1 libluajit-5.1-2 libxml2 postgresql postgresql-client
           sodium_lib="$(ldconfig -p | grep -m1 libsodium.so | awk '{print $NF}')"
           sudo ln -sf "$sodium_lib" "$(dirname "$sodium_lib")/libsodium.so"
 

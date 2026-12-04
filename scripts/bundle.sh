@@ -12,7 +12,7 @@ set -euo pipefail
 LUNET_TAG="v0.20.0"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 DIST="$ROOT/dist"
-PAYLOAD=(.lunet app lib server.lua index.html sql)
+PAYLOAD=(.lunet app server.lua index.html sql)
 
 OS="$(uname -s | tr '[:upper:]' '[:lower:]')"
 ARCH="$(uname -m)"
