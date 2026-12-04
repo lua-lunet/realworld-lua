@@ -122,7 +122,7 @@ jobs:
             artifact: realworld-conduit-linux-amd64.run
           - os: ubuntu-24.04-arm
             artifact: realworld-conduit-linux-arm64.run
-          - os: macos-14
+          - os: macos-15
             artifact: realworld-conduit-darwin-arm64.run
           # - os: windows-2022
           #   artifact: realworld-conduit-windows-amd64.zip  # disabled: missing POSIX-only Rust ext modules (jsonic, lnt_shared)
