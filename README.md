@@ -6,7 +6,7 @@
 
 [中文版](README-CN.md) | English
 
-Backend API built with **[lunet](https://github.com/lua-lunet/lunet)** (libuv + LuaJIT coroutine runtime) and **PostgreSQL**: CRUD, JWT auth, routing via a small hand-rolled router. Passes the RealWorld API compatibility suite (`specs/run-api-tests-hurl.sh`).
+Backend API built with **[lunet](https://github.com/lua-lunet/lunet)** (libuv + LuaJIT coroutine runtime) and **PostgreSQL**: CRUD, JWT auth, routing via the upstream `lunet.http_router`. Passes the RealWorld API compatibility suite (`specs/run-api-tests-hurl.sh`).
 
 ## How it works
 
@@ -27,11 +27,11 @@ sequenceDiagram
 
 - **lunet**: standalone libuv + LuaJIT runtime; `server.lua` runs its own accept loop with `lunet.socket`, one coroutine per connection
 - **lunet.postgres**: PostgreSQL driver on libpq; queries run on libuv's thread pool so a slow query never blocks the event loop
-- **lunet.sodium / lunet.security**: libsodium primitives through the release's own crypto cdylib — Argon2id password hashing ([app/password.lua](app/password.lua)), CSPRNG, HS256 JWT encode/verify
+- **lunet.sodium / lunet.security**: libsodium primitives through the release's own crypto cdylib — Argon2id password hashing ([app/password.lua](app/password.lua)), CSPRNG, and HS256 JWT encode/verify over URL-safe no-padding base64 from the linked library
 - **lunet.jsonic**: request JSON decoded by the Rust jsonic parser; response JSON encoded by the bundled dkjson (see [Attribution](#attribution))
 - **lunet.lnt_shared**: sharded in-process dictionary with atomic counters — backs the request metrics on `/health` ([app/metrics.lua](app/metrics.lua))
 - **lunet.http_router**: routing table with `:param` extraction — safe under concurrent coroutines
-- **lunet.http**: request/response (de)serialization over raw sockets
+- **lunet.http**: request/response (de)serialization over raw sockets; connections are persistent by default (HTTP/1.1 keep-alive), responses built with `persistent=false` declare close
 - **lunet.http_context**: a small native Lua request/response table (`method`, `headers`, `status`, `write`); it replaces the earlier `ngx`-shaped compatibility layer rather than providing an OpenResty runtime.
 
 ## Resource footprint
@@ -64,7 +64,7 @@ logs in; [`specs/hurl/articles.hurl`](specs/hurl/articles.hurl) creates and list
 that user's article.
 
 1. **Minutes 0–2 — register.** Hurl sends `POST /api/users`. `server.lua` reads one
-   request, `app/router.lua` selects the auth handler, the handler decodes and
+   request, the upstream router (`lunet.http_router`) selects the auth handler, the handler decodes and
    validates JSON, `app/db.lua` issues parameterized SQL, and the router encodes the
    response that Hurl asserts.
 2. **Minutes 2–4 — log in.** `POST /api/users/login` follows the same path, adding
@@ -80,12 +80,18 @@ that user's article.
 
 ## Deliberate limitations and tradeoffs
 
-- The HTTP parser supports a small HTTP/1.1 subset: one origin-form request per
-  connection, CRLF headers, a single value per header field, and optional decimal
-  `Content-Length`. It rejects `Transfer-Encoding`, including chunked bodies.
-- Every response closes its connection. There are no persistent connections or
-  request pipelining; this keeps socket handling visible but is not throughput
-  oriented.
+- The HTTP parser supports a small HTTP/1.1 subset from the upstream
+  `lunet.http`: origin-form requests, CRLF headers, one value per header
+  field, optional decimal `Content-Length`, and `Transfer-Encoding:
+  chunked` (decoded). Connections are persistent by default (HTTP/1.1
+  keep-alive); responses built with `persistent=false` declare
+  `Connection: close`, HTTP/1.0 requests get one, and the query string is
+  split off before routing.
+- `server.lua` rides the upstream connection wrapper
+  (`http.new_connection` / `next_request`), serving buffered requests on
+  one connection sequentially. Sockets rely on the runtime's TCP_NODELAY
+  default (Nagle off) — no per-socket tuning is needed; `socket.set_nodelay`
+  exists only for deployments that must re-enable Nagle.
 - PostgreSQL connections have a hard cap (default 40, `PGPOOL_MAX`) across idle,
   checked-out, and opening connections — below the server's `max_connections`,
   which the cap must never exceed. At the cap, a request coroutine waits
@@ -167,8 +173,8 @@ into `.lunet/v0.20.0/`. The fetcher verifies archive SHA-256 against release met
 installs atomically into a staging directory, and is idempotent:
 
 - `lunet-run` + `lunet.so`
-- drivers `lunet/{postgres,mysql,httpc,sqlite3,paxe}.so`
-- `lunet/{lnt_shared,jsonic,paxe,postgres_tx,mysql_tx,sqlite3_tx}.lua` + C libraries
+- drivers `lunet/{postgres,mysql,httpc,sqlite3core}.so`
+- Lua modules `lunet/{lnt_shared,jsonic,paxe,postgres_tx,mysql_tx,sqlite3,security,sodium,http,http_context,http_router,http_caps}.lua` + the crypto/jsonic/paxe/lnt_shared cdylibs
 - `types/` LuaCATS annotations (`.luarc.json` references this directory to power `make lint`) and Teal `.d.tl` definitions
 
 `lunet-run` prepends its own directory to `package.path` and `package.cpath`, so all

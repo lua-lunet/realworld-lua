@@ -4,7 +4,7 @@
 
 ### [演示](https://demo.realworld.build/)&nbsp;&nbsp;&nbsp;&nbsp;[RealWorld](https://github.com/realworld-apps/realworld)
 
-后端 API 基于 **[lunet](https://github.com/lua-lunet/lunet)**（libuv + LuaJIT 协程运行时）与 **PostgreSQL** 构建：CRUD、JWT 认证、通过小型手写路由器路由。通过 RealWorld API 兼容性测试套件（`specs/run-api-tests-hurl.sh`）。
+后端 API 基于 **[lunet](https://github.com/lua-lunet/lunet)**（libuv + LuaJIT 协程运行时）与 **PostgreSQL** 构建：CRUD、JWT 认证、通过上游 `lunet.http_router` 路由。通过 RealWorld API 兼容性测试套件（`specs/run-api-tests-hurl.sh`）。
 
 ## 工作原理
 
@@ -25,11 +25,11 @@ sequenceDiagram
 
 - **lunet**：独立的 libuv + LuaJIT 运行时；`server.lua` 使用 `lunet.socket` 运行自己的 accept 循环，每连接一个协程
 - **lunet.postgres**：基于 libpq 的 PostgreSQL 驱动；查询运行在 libuv 线程池上，慢查询不会阻塞事件循环
-- **lunet.sodium / lunet.security**：通过发布自带的 crypto cdylib 调用 libsodium 原语 —— Argon2id 密码哈希（[app/password.lua](app/password.lua)）、CSPRNG、HS256 JWT 编码/校验
+- **lunet.sodium / lunet.security**：通过发布自带的 crypto cdylib 调用 libsodium 原语 —— Argon2id 密码哈希（[app/password.lua](app/password.lua)）、CSPRNG、HS256 JWT 编码/校验，其 base64 采用链接库的 URL-safe 无填充码
 - **lunet.jsonic**：请求 JSON 由 Rust jsonic 解析器解码；响应 JSON 由附带的 dkjson 编码（见 [归属](#attribution)）
 - **lunet.lnt_shared**：分片进程内字典，带原子计数器 —— 支撑 `/health` 上的请求指标（[app/metrics.lua](app/metrics.lua)）
 - **lunet.http_router**：带 `:param` 提取的路由表 —— 并发协程下安全
-- **lunet.http**：基于原始 socket 的请求/响应（反）序列化
+- **lunet.http**：基于原始 socket 的请求/响应（反）序列化；连接默认持久（HTTP/1.1 keep-alive），以 `persistent=false` 构建的响应声明关闭
 - **lunet.http_context**：小型原生 Lua 请求/响应表（`method`、`headers`、`status`、`write`）；它取代了早期的 `ngx` 形状兼容层，而非提供 OpenResty 运行时。
 
 ## 资源占用
@@ -50,15 +50,15 @@ Lunet 列的测量上下文：macOS arm64，colima（Virtualization.Framework）
 
 完成 [快速开始](#getting-started) 后，把这两个 Hurl 文件读作一段小旅程：[`specs/hurl/auth.hurl`](specs/hurl/auth.hurl) 注册用户并登录；[`specs/hurl/articles.hurl`](specs/hurl/articles.hurl) 创建并列出该用户的文章。
 
-1. **第 0–2 分钟 — 注册。** Hurl 发送 `POST /api/users`。`server.lua` 读取一个请求，`app/router.lua` 选择认证处理器，处理器解码并校验 JSON，`app/db.lua` 执行参数化 SQL，路由器编码响应供 Hurl 断言。
+1. **第 0–2 分钟 — 注册。** Hurl 发送 `POST /api/users`。`server.lua` 读取一个请求，上游路由器（`lunet.http_router`）选择认证处理器，处理器解码并校验 JSON，`app/db.lua` 执行参数化 SQL，路由器编码响应供 Hurl 断言。
 2. **第 2–4 分钟 — 登录。** `POST /api/users/login` 走相同路径，增加密码校验与 JWT 创建；Hurl 捕获 token 供下个请求使用。
 3. **第 4–7 分钟 — 创建文章。** `POST /api/articles` 校验 token，校验 title/description/body/tags，然后使用显式数据库事务创建文章及其标签，再序列化文章。
 4. **第 7–10 分钟 — 列出。** `GET /api/articles` 路由到列表处理器，从 PostgreSQL 取行，把每篇文章格式化为 API 形状，Hurl 检查结果列表。在转向其他端点前，先跟随这些调用阅读命名文件。
 
 ## 有意的限制与权衡
 
-- HTTP 解析器仅支持 HTTP/1.1 的小子集：每个连接一个 origin-form 请求、CRLF 头部、每字段单值、可选的十进制 `Content-Length`。拒绝 `Transfer-Encoding`，包括分块正文。
-- 每个响应都关闭连接。无持久连接或请求管线；这使 socket 处理可见，但并非面向吞吐量。
+- HTTP 解析器使用上游 `lunet.http` 的小子集：origin-form 请求、CRLF 头部、每字段单值、可选十进制 `Content-Length`，并接受 `Transfer-Encoding: chunked`（解码）。连接默认持久（HTTP/1.1 keep-alive）；以 `persistent=false` 构建的响应声明 `Connection: close`，HTTP/1.0 请求同样关闭，查询字符串在路由前被拆分。
+- `server.lua` 使用上游连接包装（`http.new_connection` / `next_request`），在同一连接上顺序服务缓冲的请求。socket 依赖运行时的 TCP_NODELAY 默认（关闭 Nagle）——无需逐 socket 调优；`socket.set_nodelay` 仅为必须重新启用 Nagle 的部署存在。
 - PostgreSQL 连接有硬上限（默认 40，`PGPOOL_MAX`），涵盖空闲、借出与正在打开的连接 —— 低于服务器的 `max_connections`，上限绝不能超过它。达到上限时，请求协程协作等待释放；这是有界的池压力，而非快速过载响应。
 - 事务是显式回调块，把工作固定在单个借出的连接上，作为整体提交或回滚。普通查询单独借出并释放连接，因此多步写入必须显式选择事务。
 - 文章展示有意对每篇文章做额外查询取标签，以及认证时的收藏/关注状态。这暴露了塑形工作，但属于 N+1 查询模式，对大结果页扩展性不佳。
@@ -126,8 +126,8 @@ make bundle    # 将发布 + 应用重新打包为自解压 dist/*.run
 `make deps` 运行 `scripts/lunet_fetch_release_v0.20.0.lua`，从 [lunet releases](https://github.com/lua-lunet/lunet/releases) 下载并安装标记的 `v0.20.0` 发布到 `.lunet/v0.20.0/`。获取器校验归档 SHA-256 与发布元数据，原子安装到暂存目录，并且幂等：
 
 - `lunet-run` + `lunet.so`
-- 驱动 `lunet/{postgres,mysql,httpc,sqlite3,paxe}.so`
-- `lunet/{lnt_shared,jsonic,paxe,postgres_tx,mysql_tx,sqlite3_tx}.lua` + C 库
+- 驱动 `lunet/{postgres,mysql,httpc,sqlite3core}.so`
+- Lua 模块 `lunet/{lnt_shared,jsonic,paxe,postgres_tx,mysql_tx,sqlite3,security,sodium,http,http_context,http_router,http_caps}.lua` + crypto/jsonic/paxe/lnt_shared cdylib
 - `types/` LuaCATS 注解（`.luarc.json` 引用此目录以驱动 `make lint`）与 Teal `.d.tl` 定义
 
 `lunet-run` 把自身目录前置到 `package.path` 与 `package.cpath`，因此所有 lunet 模块无需应用侧配置即可解析。主机 Lua 解释器（5.1+、LuaJIT 或通过 `mise`）仅在运行获取器脚本时需要。

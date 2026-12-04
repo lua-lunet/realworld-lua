@@ -36,6 +36,24 @@ local request = assert(http.read_request(read_chunks({
 check("fragmented request method", request.method == "POST")
 check("fragmented request body", request.body == "hello")
 
+-- Persistent semantics: responses are persistent by default and the opt-out
+-- declares close; the connection wrapper serves buffered requests sequentially;
+-- the query string is split before routing.
+local default_response = http.response(200, nil, "ok")
+check("response persistent by default", default_response:find("\r\nconnection:", 1, true) == nil)
+local close_response = http.response(200, nil, "ok", nil, false)
+check("persistent=false declares close", close_response:find("connection: close\r\n", 1, true) ~= nil)
+
+local conn = http.new_connection(read_chunks({
+    "GET /health?x=1 HTTP/1.1\r\nHost: example.test\r\n\r\n",
+    "GET /api/articles HTTP/1.1\r\nHost: example.test\r\n\r\n",
+}))
+local first, ferr, fstatus = conn:next_request()
+check("keep-alive serves first request", first ~= nil and first.method == "GET" and first.path == "/health")
+check("query string split before routing", first ~= nil and first.query_string == "x=1" and first.persistent_connection)
+local second, serr, sstatus = conn:next_request()
+check("keep-alive serves second request", second ~= nil and second.path == "/api/articles" and serr == nil and sstatus == nil)
+
 local function rejected(name, raw, expected_error, expected_status)
     local parsed, err, status = http.parse_request(raw)
     check(name .. " rejected", parsed == nil)
