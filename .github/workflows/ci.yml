@@ -13,9 +13,17 @@ permissions:
 env:
   GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+# Cancel superseded runs for the same ref (branch/tag/PR head). The per-ref
+# key means different refs never cancel each other; only newer work on the
+# same ref supersedes older work.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref_name }}
+  cancel-in-progress: true
+
 jobs:
   lint:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: jdx/mise-action@v2
@@ -24,6 +32,7 @@ jobs:
 
   unit-test:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: jdx/mise-action@v2
@@ -41,6 +50,7 @@ jobs:
 
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     services:
       postgres:
         image: postgres:16
@@ -117,6 +127,7 @@ jobs:
           # - os: windows-2022
           #   artifact: realworld-conduit-windows-amd64.zip  # disabled: missing POSIX-only Rust ext modules (jsonic, lnt_shared)
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: jdx/mise-action@v2
@@ -185,6 +196,7 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: [lint, unit-test, test, bundle]
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
