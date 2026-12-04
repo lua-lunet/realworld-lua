@@ -94,8 +94,9 @@ gate above.
 - JTD validators generated with `jtd-codegen` from
   [prompt-cult/json-type-definition-RFC-8927](https://github.com/prompt-cult/json-type-definition-RFC-8927)
   (MIT), `release/0.5.0`.
-- Built under the [prompt-cult](https://github.com/prompt-cult) `vanilla-pod-js`
-  convention (JTD-validated frozen data, typed fetchers, light-DOM web
+- Built under the prompt-cult
+  [`vanilla-pod-js` convention](https://github.com/prompt-cult/prompt-cult/blob/2026.11.06/skills/vanilla-pod-js/SKILL.md)
+  (JTD-validated frozen data, typed fetchers, light-DOM web
   components, zero runtime dependencies, no build step).
 
 ## Licence
