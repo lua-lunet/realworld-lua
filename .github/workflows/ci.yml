@@ -27,6 +27,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: jdx/mise-action@v2
+      - name: Cache pinned lunet runtime
+        uses: actions/cache@v4
+        with:
+          path: .lunet
+          key: realworld-lunet-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Makefile', 'scripts/lunet_fetch_release_v0.21.6.lua') }}
+          restore-keys: |
+            realworld-lunet-${{ runner.os }}-${{ runner.arch }}-
       - run: make deps
       - run: make lint
 
@@ -36,6 +43,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: jdx/mise-action@v2
+      - name: Cache pinned lunet runtime
+        uses: actions/cache@v4
+        with:
+          path: .lunet
+          key: realworld-lunet-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Makefile', 'scripts/lunet_fetch_release_v0.21.6.lua') }}
+          restore-keys: |
+            realworld-lunet-${{ runner.os }}-${{ runner.arch }}-
 
       - name: Install runtime libraries
         run: |
@@ -107,12 +121,6 @@ jobs:
   # linux-arm64 is unblocked and verified via GitHub-hosted ubuntu-24.04-arm runners.
   # The embeddable SDK (#117) shipped in v0.5.0.
   #
-  # Windows leg remains disabled: upstream lunet-windows-amd64.zip does not ship
-  # the POSIX-only Rust extension modules (lunet.jsonic and lunet.lnt_shared)
-  # because their underlying crates are POSIX-only. Because this application
-  # requires both lunet.jsonic (JSON decode in router/HTTP) and lunet.lnt_shared
-  # (request metrics on /health), running on Windows remains blocked upstream
-  # until Windows builds or fallback implementations are provided.
   bundle:
     strategy:
       fail-fast: false
@@ -124,13 +132,20 @@ jobs:
             artifact: realworld-conduit-linux-arm64.run
           - os: macos-15
             artifact: realworld-conduit-darwin-arm64.run
-          # - os: windows-2022
-          #   artifact: realworld-conduit-windows-amd64.zip  # disabled: missing POSIX-only Rust ext modules (jsonic, lnt_shared)
+          - os: windows-2022
+            artifact: realworld-conduit-windows-amd64.zip
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: jdx/mise-action@v2
+      - name: Cache pinned lunet runtime
+        uses: actions/cache@v4
+        with:
+          path: .lunet
+          key: realworld-lunet-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Makefile', 'scripts/lunet_fetch_release_v0.21.6.lua') }}
+          restore-keys: |
+            realworld-lunet-${{ runner.os }}-${{ runner.arch }}-
 
       - name: Install runtime libraries (Linux)
         if: runner.os == 'Linux'
@@ -162,10 +177,28 @@ jobs:
           createdb -h localhost -U postgres realworld
           psql -h localhost -U postgres -d realworld -f sql/schema.sql
 
-      - name: Build the self-contained bundle
+      - name: Fetch the Windows runtime
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $env:LUNET_ASSET = 'lunet-windows-amd64.zip'
+          mise exec -- lua scripts/lunet_fetch_release_v0.21.6.lua
+
+      - name: Fetch the Unix runtime
+        if: runner.os != 'Windows'
+        run: make deps
+
+      - name: Build the self-contained Unix bundle
+        if: runner.os != 'Windows'
         run: ./scripts/bundle.sh
 
-      - name: Start the bundled app
+      - name: Build the self-contained Windows bundle
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./scripts/bundle.ps1
+
+      - name: Start the bundled Unix app
+        if: runner.os != 'Windows'
         run: |
           PGHOST=localhost PGPORT=5432 PGDATABASE=realworld PGUSER=postgres PGPASSWORD=postgres \
           JWT_SECRET=ci-test-secret-not-for-production \
@@ -179,12 +212,54 @@ jobs:
           cat bundle.log
           exit 1
 
+      - name: Start and test the bundled Windows app
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $env:PGHOST = '127.0.0.1'
+          $env:PGPORT = '5432'
+          $env:PGDATABASE = 'realworld'
+          $env:PGUSER = 'postgres'
+          $env:PGPASSWORD = 'postgres'
+          $env:JWT_SECRET = 'ci-test-secret-not-for-production'
+          $env:LUNET_HOST = '127.0.0.1'
+          $env:LUNET_PORT = '8081'
+          $extract = Join-Path $env:RUNNER_TEMP 'realworld-windows-bundle'
+          Expand-Archive -LiteralPath 'dist/realworld-conduit-windows-amd64.zip' -DestinationPath $extract -Force
+          $stdout = Join-Path $env:RUNNER_TEMP 'realworld-windows.stdout.log'
+          $stderr = Join-Path $env:RUNNER_TEMP 'realworld-windows.stderr.log'
+          $process = Start-Process -FilePath 'pwsh' -ArgumentList '-NoProfile', '-File', (Join-Path $extract 'start.ps1') -WorkingDirectory $extract -RedirectStandardOutput $stdout -RedirectStandardError $stderr -PassThru
+          try {
+            $healthy = $false
+            for ($i = 0; $i -lt 20; $i++) {
+              Start-Sleep -Seconds 1
+              try {
+                $response = Invoke-WebRequest -Uri 'http://127.0.0.1:8081/health' -TimeoutSec 3
+                if ($response.StatusCode -eq 200) { $healthy = $true; break }
+              } catch {}
+            }
+            if (!$healthy) { throw 'Windows bundled server did not become healthy' }
+            $response.Content
+          } finally {
+            if (!$process.HasExited) { Stop-Process -Id $process.Id }
+            Get-Content $stdout -ErrorAction SilentlyContinue
+            Get-Content $stderr -ErrorAction SilentlyContinue
+          }
+
       - name: Run RealWorld Hurl compatibility suite against the bundle
+        if: runner.os != 'Windows'
         run: HOST=http://localhost:8081 mise exec -- bash specs/run-api-tests-hurl.sh
 
       - name: Bundle logs
-        if: always()
+        if: always() && runner.os != 'Windows'
         run: cat bundle.log || true
+
+      - name: Windows bundle logs
+        if: always() && runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Get-Content (Join-Path $env:RUNNER_TEMP 'realworld-windows.stdout.log') -ErrorAction SilentlyContinue
+          Get-Content (Join-Path $env:RUNNER_TEMP 'realworld-windows.stderr.log') -ErrorAction SilentlyContinue
 
       - uses: actions/upload-artifact@v4
         with:
@@ -207,4 +282,4 @@ jobs:
       - name: Publish release with bundles
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/*.run --title "$GITHUB_REF_NAME" --generate-notes
+        run: gh release create "$GITHUB_REF_NAME" dist/*.run dist/*.zip --title "$GITHUB_REF_NAME" --generate-notes

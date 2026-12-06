@@ -32,7 +32,7 @@ PGHOST="edge-postgres"
 HOST_PORT="${HOST_PORT:-28080}"
 HURL_HOST="http://localhost:${HOST_PORT}"
 
-echo "=== edge e2e: ${KIND} (base image from realworld-lua v0.20.0) ==="
+echo "=== edge e2e: ${KIND} (base image from realworld-lua v0.21.6) ==="
 
 # OpenResty publishes amd64 packages only: build the amd64 base first (the
 # per-edge Dockerfile is pinned FROM --platform=linux/amd64 base:amd64), as
