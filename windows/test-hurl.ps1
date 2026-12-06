@@ -94,7 +94,7 @@ try {
         }
         $stdout = Join-Path $LogDir 'server.stdout.log'
         $stderr = Join-Path $LogDir 'server.stderr.log'
-        $ServerProcess = Start-Process -FilePath 'pwsh' -ArgumentList '-NoProfile', '-File', (Join-Path $Root 'start.ps1') -WorkingDirectory $Root -RedirectStandardOutput $stdout -RedirectStandardError $stderr -PassThru
+        $ServerProcess = Start-Process -FilePath 'pwsh' -ArgumentList '-NoProfile', '-File', (Join-Path $PSScriptRoot 'start.ps1') -WorkingDirectory $Root -RedirectStandardOutput $stdout -RedirectStandardError $stderr -PassThru
         $healthy = $false
         for ($i = 0; $i -lt 20; $i++) {
             Start-Sleep -Seconds 1

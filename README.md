@@ -133,8 +133,8 @@ that user's article.
 │   ├── lunet_fetch_release_v0.21.6.lua # Fetches the lunet release into .lunet/
 │   ├── frontend.sh           # Fetches the prebuilt frontend into frontend/
 │   ├── bundle.sh             # Repacks Unix release + app into a self-extracting .run
-│   └── bundle.ps1             # Repackages the Windows release + app into a ZIP
-├── start.ps1                 # Starts the packaged Windows app
+│   └── bundle.sh              # Repacks the Unix release + app into a self-extracting .run
+├── windows/                   # Windows packaging, stack scripts, and Hurl runner
 ├── .lunet/                  # lunet binaries and types (gitignored; created by make deps)
 ├── dist/                    # Self-extracting app bundles (gitignored; make bundle)
 ├── sql/schema.sql          # PostgreSQL schema
@@ -165,7 +165,7 @@ On Windows, run the full local compatibility check with Docker Desktop providing
 PostgreSQL:
 
 ```powershell
-pwsh -File scripts/test-hurl.ps1 -StartPostgres
+pwsh -File windows/test-hurl.ps1 -StartPostgres
 ```
 
 The script checks for Hurl 8.x, installs it with `mise` or the official `winget`
@@ -200,9 +200,10 @@ Runtime shared libraries:
 - **Debian/Ubuntu**: `apt install libluajit-5.1-2 libuv1 libpq5 libsodium23 libsqlite3-0`
   plus an unversioned `libsodium.so` symlink for FFI (created in the [Dockerfile](Dockerfile)).
 - **Windows**: download `realworld-conduit-windows-amd64.zip` from the release, extract it,
-  and run `pwsh -File start.ps1`. The ZIP carries the v0.21.6 runtime and its required
-  DLLs, including libuv, zlib, SQLite, libsodium/crypto, PostgreSQL, MySQL, OpenSSL, and
-  the MSVC runtime; no build-machine vcpkg installation is required.
+  and run `pwsh -File windows/start-stack.ps1`. The ZIP carries the v0.21.6 runtime,
+  the full `frontend/` Conduit UI, and its required DLLs, including libuv, zlib, SQLite,
+  libsodium/crypto, PostgreSQL, MySQL, OpenSSL, and the MSVC runtime; see
+  [windows/README.md](windows/README.md) for the complete setup.
 
 ## Docker
 
