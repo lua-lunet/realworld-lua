@@ -89,8 +89,8 @@ Lunet 列的测量上下文：macOS arm64，colima（Virtualization.Framework）
 │   ├── lunet_fetch_release_v0.21.6.lua # 获取 lunet 发布到 .lunet/
 │   ├── frontend.sh           # 获取预构建前端到 frontend/
 │   ├── bundle.sh             # 将 Unix 发布 + 应用重新打包为自解压 .run
-│   └── bundle.ps1            # 将 Windows 发布 + 应用重新打包为 ZIP
-├── start.ps1                 # 启动打包后的 Windows 应用
+│   └── bundle.sh             # 将 Unix 发布 + 应用重新打包为自解压 .run
+├── windows/                  # Windows 打包、栈脚本和 Hurl 运行器
 ├── .lunet/                  # lunet 二进制与类型（gitignored；make deps 创建）
 ├── dist/                    # 自解压应用包（gitignored；make bundle）
 ├── sql/schema.sql          # PostgreSQL schema
@@ -120,7 +120,7 @@ make bundle    # 将发布 + 应用重新打包为自解压 dist/*.run
 在 Windows 上，可使用 Docker Desktop 提供 PostgreSQL，运行完整的本地兼容性检查：
 
 ```powershell
-pwsh -File scripts/test-hurl.ps1 -StartPostgres
+pwsh -File windows/test-hurl.ps1 -StartPostgres
 ```
 
 该脚本会检查 Hurl 8.x；缺少时通过 `mise` 或官方 `winget` 软件包安装；启动
@@ -149,9 +149,8 @@ v0.21.6 Windows 运行时，等待 `/health` 就绪，然后对端点运行全�
 - **Debian/Ubuntu**：`apt install libluajit-5.1-2 libuv1 libpq5 libsodium23 libsqlite3-0`
   以及用于 FFI 的无版本 `libsodium.so` 符号链接（在 [Dockerfile](Dockerfile) 中创建）。
 - **Windows**：从发布页下载 `realworld-conduit-windows-amd64.zip` 并解压，
-  然后运行 `pwsh -File start.ps1`。ZIP 包含 v0.21.6 运行时及其所需 DLL，
-  包括 libuv、zlib、SQLite、libsodium/crypto、PostgreSQL、MySQL、OpenSSL 和 MSVC 运行库；
-  不需要构建机器上的 vcpkg 安装。
+  然后运行 `pwsh -File windows/start-stack.ps1`。ZIP 包含 v0.21.6 运行时、完整的
+  `frontend/` Conduit UI 及所需 DLL；完整设置见 [windows/README.md](windows/README.md)。
 
 ## Docker
 

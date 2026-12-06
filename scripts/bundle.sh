@@ -12,7 +12,7 @@ set -euo pipefail
 LUNET_TAG="v0.21.6"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 DIST="$ROOT/dist"
-PAYLOAD=(.lunet app server.lua index.html sql)
+PAYLOAD=(.lunet app frontend server.lua index.html .env.example sql specs/hurl)
 
 OS="$(uname -s | tr '[:upper:]' '[:lower:]')"
 ARCH="$(uname -m)"
@@ -29,6 +29,10 @@ if [ ! -x "$ROOT/.lunet/$LUNET_TAG/lunet-run" ]; then
     echo "ERROR: lua is required (on PATH or via mise) to fetch the lunet release." >&2
     exit 1
   fi
+fi
+
+if [ ! -f "$ROOT/frontend/index.html" ]; then
+  "$ROOT/scripts/frontend-vanilla-pod.sh"
 fi
 
 mkdir -p "$DIST"

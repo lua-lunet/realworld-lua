@@ -195,7 +195,7 @@ jobs:
       - name: Build the self-contained Windows bundle
         if: runner.os == 'Windows'
         shell: pwsh
-        run: ./scripts/bundle.ps1
+        run: ./windows/bundle.ps1
 
       - name: Start the bundled Unix app
         if: runner.os != 'Windows'
@@ -228,7 +228,7 @@ jobs:
           Expand-Archive -LiteralPath 'dist/realworld-conduit-windows-amd64.zip' -DestinationPath $extract -Force
           $stdout = Join-Path $env:RUNNER_TEMP 'realworld-windows.stdout.log'
           $stderr = Join-Path $env:RUNNER_TEMP 'realworld-windows.stderr.log'
-          $process = Start-Process -FilePath 'pwsh' -ArgumentList '-NoProfile', '-File', (Join-Path $extract 'start.ps1') -WorkingDirectory $extract -RedirectStandardOutput $stdout -RedirectStandardError $stderr -PassThru
+          $process = Start-Process -FilePath 'pwsh' -ArgumentList '-NoProfile', '-File', (Join-Path $extract 'windows\start.ps1') -WorkingDirectory $extract -RedirectStandardOutput $stdout -RedirectStandardError $stderr -PassThru
           try {
             $healthy = $false
             for ($i = 0; $i -lt 20; $i++) {

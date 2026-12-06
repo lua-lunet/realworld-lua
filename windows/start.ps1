@@ -4,7 +4,7 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$Root = Split-Path -Parent $MyInvocation.MyCommand.Path
+$Root = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
 $Tag = $env:LUNET_TAG
 if ([string]::IsNullOrWhiteSpace($Tag)) {
     $Runtime = Get-ChildItem -LiteralPath (Join-Path $Root ".lunet") -Directory -ErrorAction SilentlyContinue |
