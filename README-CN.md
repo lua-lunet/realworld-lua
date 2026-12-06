@@ -117,6 +117,15 @@ make clean     # 删除 target/ 中的运行时文件
 make bundle    # 将发布 + 应用重新打包为自解压 dist/*.run
 ```
 
+在 Windows 上，可使用 Docker Desktop 提供 PostgreSQL，运行完整的本地兼容性检查：
+
+```powershell
+pwsh -File scripts/test-hurl.ps1 -StartPostgres
+```
+
+该脚本会检查 Hurl 8.x；缺少时通过 `mise` 或官方 `winget` 软件包安装；启动
+v0.21.6 Windows 运行时，等待 `/health` 就绪，然后对端点运行全部 Hurl 兼容性文件。
+
 `make db-down` 删除 Compose 容器及其数据库卷。要改用现有 PostgreSQL 实例，跳过 `make db-up`，在 `.env` 中设置连接值，然后运行 `make init` 与 `make start`。
 
 ## API 文档

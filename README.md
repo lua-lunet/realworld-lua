@@ -161,6 +161,17 @@ make clean     # remove runtime files in target/
 make bundle    # repack release + app into a self-extracting dist/*.run
 ```
 
+On Windows, run the full local compatibility check with Docker Desktop providing
+PostgreSQL:
+
+```powershell
+pwsh -File scripts/test-hurl.ps1 -StartPostgres
+```
+
+The script checks for Hurl 8.x, installs it with `mise` or the official `winget`
+package when it is missing, starts the v0.21.6 Windows runtime, waits for `/health`,
+and runs every Hurl compatibility file against the endpoint.
+
 `make db-down` removes the Compose container and its database volume. To use an existing PostgreSQL instance instead, skip `make db-up`, set its connection values in `.env`, then run `make init` and `make start`.
 
 ## API documentation
