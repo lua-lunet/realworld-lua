@@ -47,6 +47,17 @@ events { worker_connections 1024; }
 http {
   access_log $targetSlashes/nginx-access.log;
   upstream lunet_backend { server 127.0.0.1:$BackendPort; }
+  types {
+    text/html html;
+    text/css css;
+    application/javascript js mjs;
+    application/json json;
+    image/svg+xml svg;
+    image/png png;
+    image/jpeg jpg jpeg;
+    image/x-icon ico;
+  }
+  default_type text/html;
   server {
     listen $FrontendPort;
     server_name localhost;
