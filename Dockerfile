@@ -28,11 +28,11 @@ FROM --platform=linux/amd64 debian:trixie-slim
 
 ENV DEBIAN_FRONTEND=noninteractive
 
-# The app hashes passwords through lunet.sodium, whose cdylib
-# (liblunet_crypto.so) statically links libsodium: the image ships no
-# libsodium package and nothing ffi.loads a system libsodium.
+# The app hashes passwords through lunet.security, whose crypto cdylib
+# dynamically loads the distro's libsodium runtime.
 RUN apt-get update && apt-get install -y --no-install-recommends \
         libpq5 \
+        libsodium23 \
         libuv1 \
         libsqlite3-0 \
         libluajit-5.1-2 \
