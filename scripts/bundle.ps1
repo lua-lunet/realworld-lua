@@ -22,6 +22,7 @@ Copy-Item -LiteralPath (Join-Path $Root "sql") -Destination $Stage -Recurse -For
 Copy-Item -LiteralPath (Join-Path $Root "server.lua") -Destination $Stage -Force
 Copy-Item -LiteralPath (Join-Path $Root "index.html") -Destination $Stage -Force
 Copy-Item -LiteralPath (Join-Path $Root "start.ps1") -Destination $Stage -Force
+Copy-Item -LiteralPath (Join-Path $Root "vanilla-pod-js") -Destination (Join-Path $Stage "frontend") -Recurse -Force
 
 $Entries = Get-ChildItem -LiteralPath $Stage -Force
 Compress-Archive -Path $Entries.FullName -DestinationPath $Archive -CompressionLevel Optimal -Force
