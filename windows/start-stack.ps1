@@ -23,6 +23,15 @@ if (!$nginx) {
 }
 
 New-Item -ItemType Directory -Force $Target | Out-Null
+$NginxPrefixDirs = @(
+    (Join-Path $Root 'logs'),
+    (Join-Path $Root 'temp\client_body_temp'),
+    (Join-Path $Root 'temp\proxy_temp'),
+    (Join-Path $Root 'temp\fastcgi_temp'),
+    (Join-Path $Root 'temp\uwsgi_temp'),
+    (Join-Path $Root 'temp\scgi_temp')
+)
+New-Item -ItemType Directory -Force $NginxPrefixDirs | Out-Null
 $rootSlashes = $Root.Replace('\', '/')
 $targetSlashes = $Target.Replace('\', '/')
 @"
