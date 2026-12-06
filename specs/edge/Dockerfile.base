@@ -4,7 +4,7 @@
 # app pinned at its shipped lunet tag, with nginx installed and configured as
 # the reference edge. Adapted from the lua-lunet/lunet v0.18.2 worked edge
 # example (ext/http/edge/Dockerfile.base, MIT); the differences:
-#   - clones realworld-lua at tag v0.20.0 (the current bump, testing the
+#   - clones realworld-lua at tag v0.21.6 (the current bump, testing the
 #     shipped state) and runs the matching release fetcher,
 #   - typed as the rig for this repo's edge e2e tickets.
 #
@@ -34,9 +34,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # The pinned app: realworld-lua at the bare lunet-matched tag. The fetcher
 # digest-verifies the lunet runtime into .lunet/.
 WORKDIR /app
-RUN git clone --depth 1 --branch v0.20.0 \
+RUN git clone --depth 1 --branch v0.21.6 \
         https://github.com/lua-lunet/realworld-lua . \
-    && lua5.1 scripts/lunet_fetch_release_v0.20.0.lua \
+    && lua5.1 scripts/lunet_fetch_release_v0.21.6.lua \
     && chmod +x start.sh
 
 # Reference edge configuration (security-oriented: request buffering on,
