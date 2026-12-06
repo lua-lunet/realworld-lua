@@ -22,6 +22,12 @@ if (!$nginx) {
     throw 'nginx is required on PATH to run the bundled frontend stack'
 }
 
+foreach ($port in @($BackendPort, $FrontendPort)) {
+    if (Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue) {
+        throw "Port $port is already in use; stop the existing stack before starting this one"
+    }
+}
+
 New-Item -ItemType Directory -Force $Target | Out-Null
 $NginxPrefixDirs = @(
     (Join-Path $Root 'logs'),
@@ -67,5 +73,13 @@ if ($LASTEXITCODE -ne 0) {
     throw 'nginx configuration test failed'
 }
 Start-Process -FilePath $nginx.Source -ArgumentList '-p', $Root, '-c', $NginxConfig -WorkingDirectory $Root -WindowStyle Hidden | Out-Null
-Write-Output "Lunet backend listening on http://127.0.0.1:$BackendPort"
-Write-Output "Frontend listening on http://127.0.0.1:$FrontendPort"
+for ($i = 0; $i -lt 10; $i++) {
+    Start-Sleep -Seconds 1
+    if (Get-NetTCPConnection -LocalPort $FrontendPort -State Listen -ErrorAction SilentlyContinue) {
+        Write-Output "Lunet backend listening on http://127.0.0.1:$BackendPort"
+        Write-Output "Frontend listening on http://127.0.0.1:$FrontendPort"
+        exit 0
+    }
+}
+if (!$server.HasExited) { Stop-Process -Id $server.Id }
+throw "nginx did not listen on port $FrontendPort"
