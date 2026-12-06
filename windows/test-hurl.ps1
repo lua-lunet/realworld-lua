@@ -44,6 +44,9 @@ $hurl = Get-Command hurl -ErrorAction SilentlyContinue
 if ($hurl) {
     $Tool = $hurl.Source
     $ToolPrefix = @()
+} elseif (Test-Path -LiteralPath (Join-Path $env:ProgramFiles 'hurl\hurl.exe')) {
+    $Tool = Join-Path $env:ProgramFiles 'hurl\hurl.exe'
+    $ToolPrefix = @()
 } elseif ($mise) {
     Write-Output 'Hurl is not on PATH; installing the pinned mise toolchain.'
     Invoke-Checked $mise.Source @('trust', '--quiet')
@@ -52,14 +55,18 @@ if ($hurl) {
     $ToolPrefix = @('exec', '--')
 } elseif ($winget) {
     Write-Output 'Hurl is not installed; installing the official Hurl package with winget.'
-    Invoke-Checked $winget.Source @('install', '--id', 'Orange-OpenSource.Hurl', '--exact', '--accept-source-agreements', '--accept-package-agreements', '--silent')
+    & $winget.Source @('install', '--id', 'Orange-OpenSource.Hurl', '--exact', '--accept-source-agreements', '--accept-package-agreements', '--silent')
+    $installCode = $LASTEXITCODE
     $hurl = Get-Command hurl -ErrorAction SilentlyContinue
     if ($hurl) {
         $Tool = $hurl.Source
     } else {
         $Tool = (Get-ChildItem -LiteralPath (Join-Path $env:LOCALAPPDATA 'Microsoft\WinGet\Packages') -Filter 'hurl.exe' -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1).FullName
+        if ([string]::IsNullOrWhiteSpace($Tool) -and (Test-Path -LiteralPath (Join-Path $env:ProgramFiles 'hurl\hurl.exe'))) {
+            $Tool = Join-Path $env:ProgramFiles 'hurl\hurl.exe'
+        }
     }
-    if ([string]::IsNullOrWhiteSpace($Tool)) { throw 'Hurl installation completed but hurl.exe was not found' }
+    if ([string]::IsNullOrWhiteSpace($Tool)) { throw "Hurl installation failed with exit code $installCode and hurl.exe was not found" }
     $ToolPrefix = @()
 } else {
     throw 'Hurl is not installed and neither mise nor winget is available.'
